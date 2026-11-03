@@ -13,8 +13,9 @@ Everything is in `index.html` (marked, DOMPurify and highlight.js are loaded fro
 - Output tokens split into thinking and answer (`usage.completion_tokens_details.reasoning_tokens`)
 - TTFT and output tok/s per response (from the server's `usage` when available, otherwise ≈ chunk count)
 - Prefix-cache hit rate and speculative-decoding acceptance per response, from vLLM's `/metrics` counters diffed around the request (only accurate when no other requests run concurrently); `usage.prompt_tokens_details.cached_tokens` is used for the cache rate when the server sends it (`--enable-prompt-tokens-details`)
-- Edit a user message (text and images: remove, add, paste or drop) / regenerate a response
+- Edit a user message (text, images and files: remove, add, paste or drop) / regenerate a response
 - Image input for vision models: file picker, paste or drag & drop; click any image to view it full size
+- Text file attachments (any file that decodes as UTF-8, up to 512 KB): sent before the message text as `<file name="…">…</file>`; click one to view it
 - Optional system prompt, temperature, top-p, max tokens — left blank, nothing is sent and the server/chat-template defaults apply
 - Nothing private is stored: chats and settings live in memory and a reload resets them. The only thing saved is the light/dark choice (localStorage `theme`); no cookies or IndexedDB
 - Thinking-effort slider (`reasoning_effort`). Stops are probed per model via vLLM's `/tokenize` (values the chat template rejects are dropped; the default is detected); other servers get none/low/medium/high

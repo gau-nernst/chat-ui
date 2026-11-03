@@ -74,7 +74,14 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: r
 .msg.user .body { background: var(--user); border-radius: 18px; padding: 10px 16px; max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg .imgs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-bottom: 6px; }
 .msg .imgs img { max-height: 180px; max-width: 100%; border-radius: 12px; display: block; }
-.msg.user .imgs + .body:empty { display: none; }
+.msg.user .body:empty { display: none; }
+.msg .files { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-bottom: 6px; max-width: 85%; }
+.file { display: flex; align-items: center; gap: 8px; max-width: 240px; padding: 8px 12px 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--raised); font-size: 13px; line-height: 1.35; cursor: pointer; text-align: left; }
+.file:hover { background: var(--hover); }
+.file svg.i { color: var(--muted); }
+.file span { display: flex; flex-direction: column; min-width: 0; }
+.file b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file small { color: var(--faint); font-size: 12px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: 4px; opacity: 0; transition: opacity .12s; min-height: 28px; }
 .msg:hover .actions, .msg:last-child .actions, .msg:focus-within .actions { opacity: 1; }
 @media (hover: none) { .actions { opacity: 1; } }
@@ -150,8 +157,9 @@ details.think .md { font-size: 14px; color: var(--muted); border-left: 2px solid
 #atts:not(:empty) { margin: 2px 0 8px; }
 .atts .att { position: relative; }
 .atts img { height: 60px; width: 60px; object-fit: cover; border-radius: 10px; display: block; border: 1px solid var(--border); }
-.atts button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); color: var(--bg); display: grid; place-items: center; }
-.atts button svg.i { width: 12px; height: 12px; stroke-width: 2.5; }
+.atts .file { height: 60px; }
+.atts .rm { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); color: var(--bg); display: grid; place-items: center; }
+.atts .rm svg.i { width: 12px; height: 12px; stroke-width: 2.5; }
 #input { width: 100%; border: none; background: none; resize: none; outline: none; max-height: 40vh; padding: 4px 0; display: block; }
 #input::placeholder { color: var(--faint); }
 #composer .row { display: flex; align-items: center; margin-top: 4px; }
@@ -264,6 +272,12 @@ body.dragging #drop { display: grid; }
 #viewer { width: fit-content; height: fit-content; margin: auto; max-width: none; max-height: none; overflow: hidden; padding: 0; background: none; border: none; box-shadow: none; outline: none; cursor: zoom-out; }
 #viewer::backdrop { background: rgb(0 0 0 / .85); }
 #viewer img { display: block; max-width: 94vw; max-height: 92vh; border-radius: 8px; }
+#fileView { width: min(900px, 94vw); max-height: 88vh; padding: 0; background: var(--raised); color: var(--fg); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px rgb(0 0 0 / .2); }
+#fileView[open] { display: flex; flex-direction: column; }
+#fileView::backdrop { background: rgb(0 0 0 / .5); }
+#fileView .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 16px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+#fileView .head b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fileView pre { margin: 0; padding: 12px 16px; overflow: auto; line-height: 1.55; }
 
 @media (max-width: 760px) {
   #log { padding: 16px 16px 8px; }
@@ -280,7 +294,7 @@ body.dragging #drop { display: grid; }
     <button class="ibtn" id="theme"></button>
     <button class="ibtn" id="openSettings" title="Settings" aria-label="Settings"><i data-icon="sliders"></i></button>
   </div>
-  <div id="drop"><i data-icon="image"></i>Drop images to attach</div>
+  <div id="drop"><i data-icon="clip"></i>Drop images or text files to attach</div>
   <div id="banner"><button class="ibtn sm" id="bannerClose" aria-label="Dismiss"><i data-icon="x"></i></button><div class="md"></div></div>
   <div id="log"><div class="inner"></div></div>
   <div id="composer">
@@ -289,8 +303,8 @@ body.dragging #drop { display: grid; }
       <div id="atts" class="atts"></div>
       <textarea id="input" rows="1" placeholder="Message"></textarea>
       <div class="row">
-        <button class="ibtn" id="attach" title="Attach images (or paste / drop)" aria-label="Attach images"><i data-icon="clip"></i></button>
-        <input type="file" id="file" accept="image/*" multiple hidden>
+        <button class="ibtn" id="attach" title="Attach images or text files (or paste / drop)" aria-label="Attach files"><i data-icon="clip"></i></button>
+        <input type="file" id="file" multiple hidden>
         <button class="toggle" id="toolsBtn" aria-pressed="false"><i data-icon="wrench"></i><span>Tools</span></button>
         <span class="grow"></span>
         <span id="ctxRing" tabindex="0" role="img" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle class="track" cx="10" cy="10" r="8"/><circle class="fill" cx="10" cy="10" r="8"/></svg><div class="tip" aria-hidden="true"></div></span>
@@ -333,6 +347,7 @@ body.dragging #drop { display: grid; }
   </div>
 </aside>
 <dialog id="viewer" aria-label="Image viewer"><img alt=""></dialog>
+<dialog id="fileView" aria-label="File viewer"><div class="head"><b></b><button class="ibtn sm" aria-label="Close"><i data-icon="x"></i></button></div><pre></pre></dialog>
 
 <script>
 'use strict';
@@ -363,6 +378,7 @@ const ICONS = {
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
   eraser: '<path d="M7 21l-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21"/><path d="M22 21H7M5 11l9 9"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  file: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>',
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -372,7 +388,7 @@ document.querySelectorAll('i[data-icon]').forEach(el => el.outerHTML = icon(el.d
 // ---------- state ----------
 let cur = { messages: [] }; // the current chat; kept in memory only, so a reload or Clear discards it
 let controller = null; // AbortController of the running request
-let attachments = [];  // data URLs pending in the composer
+let attachments = { images: [], files: [] }; // pending in the composer: image data URLs, text files { name, size, text }
 
 // ---------- theme ----------
 const darkMq = matchMedia('(prefers-color-scheme: dark)');
@@ -564,6 +580,12 @@ function splitThink(m) {
   return { r: r.trim(), t: t.replace(/^\s+/, '') };
 }
 
+// Attached text files go before the message text, each wrapped in a <file> tag with its name.
+function userText(m) {
+  const files = (m.files || []).map(f => `<file name="${f.name.replace(/"/g, '&quot;')}">\n${f.text.replace(/\n?$/, '\n')}</file>`);
+  return [...files, m.text].filter(Boolean).join('\n\n');
+}
+
 function apiMessages(msgs) {
   const out = [];
   if (settings.system.trim()) out.push({ role: 'system', content: settings.system.trim() }); // empty = no system message
@@ -580,11 +602,12 @@ function apiMessages(msgs) {
       out.push(msg);
       for (const c of calls) out.push({ role: 'tool', tool_call_id: c.id, content: i < lastUser ? '[Omitted: tool result from an earlier turn.]' : c.result ?? 'Error: the tool call was cancelled.' });
     } else if (m.images?.length) {
+      const text = userText(m);
       out.push({ role: 'user', content: [
         ...m.images.map(url => ({ type: 'image_url', image_url: { url } })),
-        ...(m.text ? [{ type: 'text', text: m.text }] : []),
+        ...(text ? [{ type: 'text', text }] : []),
       ] });
-    } else out.push({ role: 'user', content: m.text });
+    } else out.push({ role: 'user', content: userText(m) });
   });
   return out;
 }
@@ -1013,6 +1036,12 @@ function userEl(m, i) {
     for (const src of m.images) { const img = new Image(); img.src = src; imgs.append(img); }
     el.append(imgs);
   }
+  if (m.files?.length) {
+    const files = document.createElement('div');
+    files.className = 'files';
+    files.append(...m.files.map(fileChip));
+    el.append(files);
+  }
   const body = document.createElement('div');
   body.className = 'body';
   body.textContent = m.text;
@@ -1023,33 +1052,33 @@ function userEl(m, i) {
   return el;
 }
 
-// Images are edited like composer attachments (remove with ×, add via the button, paste or drop); a copy is
-// edited so Cancel leaves the message as it was.
+// Images and files are edited like composer attachments (remove with ×, add via the button, paste or drop); a copy
+// is edited so Cancel leaves the message as it was.
 function editUser(el, m, i) {
   const box = document.createElement('div');
   box.className = 'editbox';
-  const imgs = [...(m.images || [])];
+  const att = { images: [...(m.images || [])], files: [...(m.files || [])] };
   const thumbs = document.createElement('div');
   thumbs.className = 'atts';
   const ta = document.createElement('textarea');
   ta.value = m.text;
   const row = document.createElement('div');
   row.className = 'row';
-  const file = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
-  const attach = ibtn('clip', 'Attach images', () => file.click(), false);
+  const file = Object.assign(document.createElement('input'), { type: 'file', multiple: true, hidden: true });
+  const attach = ibtn('clip', 'Attach images or text files', () => file.click(), false);
   const grow = document.createElement('span');
   grow.className = 'grow';
   const cancel = document.createElement('button');
   cancel.className = 'btn'; cancel.textContent = 'Cancel'; cancel.onclick = renderLog;
   const ok = document.createElement('button');
   ok.className = 'btn primary'; ok.textContent = 'Send';
-  const sync = () => { renderThumbs(thumbs, imgs, sync); ok.disabled = !ta.value.trim() && !imgs.length; };
-  box.addImages = files => readImages(files, src => { imgs.push(src); sync(); });
-  file.onchange = () => { box.addImages(file.files); file.value = ''; };
+  const sync = () => { renderThumbs(thumbs, att, sync); ok.disabled = !ta.value.trim() && !hasAtts(att); };
+  box.addFiles = files => readFiles(files, att, sync);
+  file.onchange = () => { box.addFiles(file.files); file.value = ''; };
   ok.onclick = () => {
     if (controller || ok.disabled) return;
     m.text = ta.value.trim();
-    m.images = imgs;
+    Object.assign(m, att);
     cur.messages.length = i + 1;
     generate();
   };
@@ -1059,8 +1088,7 @@ function editUser(el, m, i) {
     if (e.key === 'Escape') renderLog();
   };
   ta.onpaste = e => {
-    const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
-    if (files.length) { e.preventDefault(); box.addImages(files); }
+    if (e.clipboardData.files.length) { e.preventDefault(); box.addFiles(e.clipboardData.files); }
   };
   row.append(attach, file, grow, cancel, ok);
   box.append(thumbs, ta, row);
@@ -1181,7 +1209,7 @@ function updateSend() {
   b.innerHTML = icon(busy ? 'stop' : 'up');
   b.title = busy ? 'Stop' : 'Send';
   b.setAttribute('aria-label', b.title);
-  b.disabled = !busy && !input.value.trim() && !attachments.length;
+  b.disabled = !busy && !input.value.trim() && !hasAtts(attachments);
 }
 
 // ---------- composer ----------
@@ -1195,15 +1223,15 @@ input.addEventListener('keydown', e => {
 async function send() {
   if (controller) { controller.abort(); return; }
   const text = input.value.trim();
-  if (!text && !attachments.length) return;
+  if (!text && !hasAtts(attachments)) return;
   if (!settings.model) {
     await loadModels();
     if (!settings.model) return;
   }
   const last = cur.messages.at(-1);
   if (last?.role === 'assistant' && last.error && !last.text) cur.messages.pop();
-  cur.messages.push({ role: 'user', text, images: attachments });
-  attachments = [];
+  cur.messages.push({ role: 'user', text, ...attachments });
+  attachments = { images: [], files: [] };
   renderAtts();
   input.value = '';
   autosize();
@@ -1211,29 +1239,57 @@ async function send() {
 }
 $('#send').onclick = send;
 
-function readImages(files, onLoad) {
+// Images are read as data URLs. Anything else is accepted if it decodes as UTF-8 without NUL bytes, so text files
+// work whatever their extension or (often missing) MIME type.
+const MAX_TEXT_FILE = 512 * 1024;
+function readFiles(files, att, onChange) {
   for (const f of files) {
-    if (!f.type.startsWith('image/')) continue;
-    const fr = new FileReader();
-    fr.onload = () => onLoad(fr.result);
-    fr.readAsDataURL(f);
+    if (f.type.startsWith('image/')) {
+      const fr = new FileReader();
+      fr.onload = () => { att.images.push(fr.result); onChange(); };
+      fr.readAsDataURL(f);
+      continue;
+    }
+    if (f.size > MAX_TEXT_FILE) { showBanner(`Could not attach \`${f.name}\`: text files can be at most ${MAX_TEXT_FILE / 1024} KB.`); continue; }
+    f.arrayBuffer().then(buf => {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+      if (text.includes('\0')) throw new Error();
+      att.files.push({ name: f.name, size: f.size, text });
+      onChange();
+    }).catch(() => showBanner(`Could not attach \`${f.name}\`: only images and text files are supported.`));
   }
 }
-const addImages = files => readImages(files, src => { attachments.push(src); renderAtts(); });
-// Thumbnails with a remove button; `list` is changed in place, then onChange runs.
-function renderThumbs(el, list, onChange) {
-  el.replaceChildren(...list.map((src, i) => {
+const addFiles = files => readFiles(files, attachments, renderAtts);
+const fmtSize = n => n < 1024 ? `${n} B` : `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
+function fileChip(f) {
+  const b = document.createElement('button');
+  b.className = 'file';
+  b.title = f.name;
+  b.innerHTML = `${icon('file')}<span><b></b><small></small></span>`;
+  b.querySelector('b').textContent = f.name;
+  b.querySelector('small').textContent = fmtSize(f.size);
+  b.onclick = () => openFile(f);
+  return b;
+}
+// Thumbnails and file chips with a remove button; `att` is changed in place, then onChange runs.
+function renderThumbs(el, att, onChange) {
+  const item = (child, list, i, label) => {
     const d = document.createElement('div');
     d.className = 'att';
-    const img = new Image(); img.src = src;
     const x = document.createElement('button');
+    x.className = 'rm';
     x.innerHTML = icon('x');
-    x.setAttribute('aria-label', 'Remove image');
+    x.setAttribute('aria-label', label);
     x.onclick = e => { e.stopPropagation(); list.splice(i, 1); onChange(); };
-    d.append(img, x);
+    d.append(child, x);
     return d;
-  }));
+  };
+  el.replaceChildren(
+    ...att.images.map((src, i) => { const img = new Image(); img.src = src; return item(img, att.images, i, 'Remove image'); }),
+    ...att.files.map((f, i) => item(fileChip(f), att.files, i, 'Remove ' + f.name)),
+  );
 }
+const hasAtts = att => att.images.length > 0 || att.files.length > 0;
 function renderAtts() {
   renderThumbs($('#atts'), attachments, renderAtts);
   updateSend();
@@ -1378,10 +1434,9 @@ const setTools = on => { settings.tools = on; syncTools(); };
 toolsBtn.onclick = () => setTools(!settings.tools);
 $('#toolsMaster').onchange = e => setTools(e.target.checked);
 $('#attach').onclick = () => $('#file').click();
-$('#file').onchange = e => { addImages(e.target.files); e.target.value = ''; };
+$('#file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
 input.addEventListener('paste', e => {
-  const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
-  if (files.length) { e.preventDefault(); addImages(files); }
+  if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); }
 });
 
 // Drag & drop anywhere on the page. dragenter/dragleave fire for every child element, so count depth.
@@ -1396,15 +1451,15 @@ addEventListener('drop', e => {
   e.preventDefault();
   endDrag();
   const box = $('.editbox'); // while a message is being edited, drops go to it
-  if (box) { box.addImages(e.dataTransfer.files); box.querySelector('textarea').focus(); }
-  else { addImages(e.dataTransfer.files); input.focus(); }
+  if (box) { box.addFiles(e.dataTransfer.files); box.querySelector('textarea').focus(); }
+  else { addFiles(e.dataTransfer.files); input.focus(); }
 });
 
 function syncJump() { const l = $('#log'); $('#jump').hidden = l.scrollHeight - l.scrollTop - l.clientHeight < 150; }
 $('#log').addEventListener('scroll', syncJump);
 $('#jump').onclick = () => $('#log').scrollTo({ top: $('#log').scrollHeight, behavior: 'smooth' });
 
-// ---------- image viewer ----------
+// ---------- image and file viewers ----------
 const viewer = $('#viewer');
 viewer.onclick = () => viewer.close();
 document.addEventListener('click', e => {
@@ -1413,14 +1468,22 @@ document.addEventListener('click', e => {
   viewer.querySelector('img').src = img.src;
   viewer.showModal();
 });
+const fileView = $('#fileView');
+function openFile(f) {
+  fileView.querySelector('b').textContent = f.name;
+  fileView.querySelector('pre').textContent = f.text;
+  fileView.showModal();
+}
+fileView.querySelector('button').onclick = () => fileView.close();
+fileView.onclick = e => { if (e.target === fileView) fileView.close(); };
 addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || viewer.open) return;
+  if (e.key !== 'Escape' || viewer.open || fileView.open) return;
   if (openPop) closePop(); else controller?.abort();
 });
 
 $('#new').onclick = () => {
   controller?.abort();
-  attachments = [];
+  attachments = { images: [], files: [] };
   renderAtts();
   cur = { messages: [] };
   renderLog();
