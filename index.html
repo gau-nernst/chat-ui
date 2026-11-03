@@ -138,18 +138,20 @@ details.think .md { font-size: 14px; color: var(--muted); border-left: 2px solid
 @keyframes pulse { 50% { opacity: .25; } }
 .editbox { width: 100%; background: var(--user); border-radius: 18px; padding: 10px 12px; }
 .editbox textarea { width: 100%; min-height: 72px; resize: vertical; background: none; border: none; outline: none; }
-.editbox div { display: flex; gap: 8px; justify-content: flex-end; }
+.editbox .atts:not(:empty) { margin: 6px 0 10px; }
+.editbox .row { display: flex; gap: 8px; align-items: center; }
+.editbox .row .grow { flex: 1; }
 
 /* composer */
 #composer { padding: 0 20px 20px; position: relative; }
 #composer .box { max-width: 760px; margin: 0 auto; border: 1px solid var(--border); border-radius: 22px; background: var(--raised); box-shadow: var(--shadow); padding: 10px 10px 8px 14px; }
 #composer .box:focus-within { border-color: var(--faint); }
-#atts { display: flex; flex-wrap: wrap; gap: 8px; }
+.atts { display: flex; flex-wrap: wrap; gap: 8px; }
 #atts:not(:empty) { margin: 2px 0 8px; }
-#atts .att { position: relative; }
-#atts img { height: 60px; width: 60px; object-fit: cover; border-radius: 10px; display: block; border: 1px solid var(--border); }
-#atts button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); color: var(--bg); display: grid; place-items: center; }
-#atts button svg.i { width: 12px; height: 12px; stroke-width: 2.5; }
+.atts .att { position: relative; }
+.atts img { height: 60px; width: 60px; object-fit: cover; border-radius: 10px; display: block; border: 1px solid var(--border); }
+.atts button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); color: var(--bg); display: grid; place-items: center; }
+.atts button svg.i { width: 12px; height: 12px; stroke-width: 2.5; }
 #input { width: 100%; border: none; background: none; resize: none; outline: none; max-height: 40vh; padding: 4px 0; display: block; }
 #input::placeholder { color: var(--faint); }
 #composer .row { display: flex; align-items: center; margin-top: 4px; }
@@ -255,7 +257,7 @@ body.panel-open #panel { display: flex; }
 .trow summary:hover { color: var(--fg); }
 .trow pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; line-height: 1.45; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px; max-height: 280px; overflow-y: auto; margin: 6px 0 0; }
 
-.msg .imgs img, #atts img, .md img { cursor: zoom-in; }
+.msg .imgs img, .atts img, .md img { cursor: zoom-in; }
 #drop { display: none; position: absolute; inset: 10px; z-index: 5; place-items: center; align-content: center; gap: 10px; border: 2px dashed var(--faint); border-radius: 18px; background: color-mix(in srgb, var(--bg) 88%, transparent); color: var(--muted); font-weight: 500; pointer-events: none; }
 #drop svg.i { width: 32px; height: 32px; }
 body.dragging #drop { display: grid; }
@@ -284,7 +286,7 @@ body.dragging #drop { display: grid; }
   <div id="composer">
     <button class="ibtn" id="jump" title="Jump to latest" aria-label="Jump to latest" hidden><i data-icon="down"></i></button>
     <div class="box">
-      <div id="atts"></div>
+      <div id="atts" class="atts"></div>
       <textarea id="input" rows="1" placeholder="Message"></textarea>
       <div class="row">
         <button class="ibtn" id="attach" title="Attach images (or paste / drop)" aria-label="Attach images"><i data-icon="clip"></i></button>
@@ -1021,28 +1023,48 @@ function userEl(m, i) {
   return el;
 }
 
+// Images are edited like composer attachments (remove with ×, add via the button, paste or drop); a copy is
+// edited so Cancel leaves the message as it was.
 function editUser(el, m, i) {
   const box = document.createElement('div');
   box.className = 'editbox';
+  const imgs = [...(m.images || [])];
+  const thumbs = document.createElement('div');
+  thumbs.className = 'atts';
   const ta = document.createElement('textarea');
   ta.value = m.text;
   const row = document.createElement('div');
+  row.className = 'row';
+  const file = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  const attach = ibtn('clip', 'Attach images', () => file.click(), false);
+  const grow = document.createElement('span');
+  grow.className = 'grow';
   const cancel = document.createElement('button');
   cancel.className = 'btn'; cancel.textContent = 'Cancel'; cancel.onclick = renderLog;
   const ok = document.createElement('button');
   ok.className = 'btn primary'; ok.textContent = 'Send';
+  const sync = () => { renderThumbs(thumbs, imgs, sync); ok.disabled = !ta.value.trim() && !imgs.length; };
+  box.addImages = files => readImages(files, src => { imgs.push(src); sync(); });
+  file.onchange = () => { box.addImages(file.files); file.value = ''; };
   ok.onclick = () => {
-    if (controller) return;
+    if (controller || ok.disabled) return;
     m.text = ta.value.trim();
+    m.images = imgs;
     cur.messages.length = i + 1;
     generate();
   };
+  ta.oninput = sync;
   ta.onkeydown = e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ok.click(); }
     if (e.key === 'Escape') renderLog();
   };
-  row.append(cancel, ok);
-  box.append(ta, row);
+  ta.onpaste = e => {
+    const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
+    if (files.length) { e.preventDefault(); box.addImages(files); }
+  };
+  row.append(attach, file, grow, cancel, ok);
+  box.append(thumbs, ta, row);
+  sync();
   el.replaceChildren(box);
   ta.focus();
   ta.setSelectionRange(ta.value.length, ta.value.length);
@@ -1189,26 +1211,31 @@ async function send() {
 }
 $('#send').onclick = send;
 
-function addImages(files) {
+function readImages(files, onLoad) {
   for (const f of files) {
     if (!f.type.startsWith('image/')) continue;
     const fr = new FileReader();
-    fr.onload = () => { attachments.push(fr.result); renderAtts(); };
+    fr.onload = () => onLoad(fr.result);
     fr.readAsDataURL(f);
   }
 }
-function renderAtts() {
-  $('#atts').replaceChildren(...attachments.map((src, i) => {
+const addImages = files => readImages(files, src => { attachments.push(src); renderAtts(); });
+// Thumbnails with a remove button; `list` is changed in place, then onChange runs.
+function renderThumbs(el, list, onChange) {
+  el.replaceChildren(...list.map((src, i) => {
     const d = document.createElement('div');
     d.className = 'att';
     const img = new Image(); img.src = src;
     const x = document.createElement('button');
     x.innerHTML = icon('x');
     x.setAttribute('aria-label', 'Remove image');
-    x.onclick = () => { attachments.splice(i, 1); renderAtts(); };
+    x.onclick = e => { e.stopPropagation(); list.splice(i, 1); onChange(); };
     d.append(img, x);
     return d;
   }));
+}
+function renderAtts() {
+  renderThumbs($('#atts'), attachments, renderAtts);
   updateSend();
 }
 // ---------- composer menus ----------
@@ -1368,8 +1395,9 @@ addEventListener('drop', e => {
   if (!hasFiles(e)) return;
   e.preventDefault();
   endDrag();
-  addImages(e.dataTransfer.files);
-  input.focus();
+  const box = $('.editbox'); // while a message is being edited, drops go to it
+  if (box) { box.addImages(e.dataTransfer.files); box.querySelector('textarea').focus(); }
+  else { addImages(e.dataTransfer.files); input.focus(); }
 });
 
 function syncJump() { const l = $('#log'); $('#jump').hidden = l.scrollHeight - l.scrollTop - l.clientHeight < 150; }
@@ -1380,7 +1408,7 @@ $('#jump').onclick = () => $('#log').scrollTo({ top: $('#log').scrollHeight, beh
 const viewer = $('#viewer');
 viewer.onclick = () => viewer.close();
 document.addEventListener('click', e => {
-  const img = e.target.closest('.msg .imgs img, #atts img, .md img');
+  const img = e.target.closest('.msg .imgs img, .atts img, .md img');
   if (!img || img.closest('a')) return;
   viewer.querySelector('img').src = img.src;
   viewer.showModal();
