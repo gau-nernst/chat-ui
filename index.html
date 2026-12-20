@@ -166,6 +166,16 @@ details.think .md { font-size: 14px; color: var(--muted); border-left: 2px solid
 .atts .rm svg.i { width: 12px; height: 12px; stroke-width: 2.5; }
 #input { width: 100%; border: none; background: none; resize: none; outline: none; max-height: 40vh; padding: 4px 0; display: block; }
 #input::placeholder { color: var(--faint); }
+.steer { border-top: 1px dashed var(--border); }
+#composer .steer { margin: 8px -10px 0 -14px; padding: 8px 10px 2px 14px; }
+.editbox .steer { margin: 8px -12px 10px; padding: 8px 12px 2px; border-bottom: 1px dashed var(--border); }
+.steer .phead { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--muted); }
+.steer .phead > span:first-child { font-weight: 500; }
+.steer label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.steer input[type=checkbox] { accent-color: var(--link); }
+.steer .grow { flex: 1; }
+.steer textarea { width: 100%; min-height: 0; border: none; background: none; resize: none; outline: none; max-height: 30vh; padding: 4px 0 0; font-size: 14px; color: var(--muted); display: block; }
+.steer textarea::placeholder { color: var(--faint); }
 #composer .row { display: flex; align-items: center; margin-top: 4px; }
 #composer .row .grow { flex: 1; }
 #attach { margin-left: -6px; }
@@ -385,6 +395,7 @@ const ICONS = {
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
   file: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1.1 1.3 1.1 2.2h5c0-.9.5-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>',
   github: '<path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/>',
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -483,8 +494,9 @@ function networkHint(url) {
   return `Could not reach \`${u.origin}\`. Possible causes:\n\n` + tips.map(t => '- ' + t).join('\n');
 }
 
-async function apiFetch(path, opts = {}) {
-  const url = baseUrl() + path;
+// `root: true` resolves the path against the server root instead of /v1.
+async function apiFetch(path, { root, ...opts } = {}) {
+  const url = (root ? baseUrl().replace(/\/v1$/, '') : baseUrl()) + path;
   let u; try { u = new URL(url); } catch { throw new Error(`Invalid base URL: \`${settings.baseUrl}\``); }
   const headers = {};
   if (opts.body) headers['Content-Type'] = 'application/json';
@@ -621,7 +633,8 @@ function apiMessages(msgs) {
 
 const MAX_ROUNDS = 6; // model calls per answer when tools are on; the last one gets no tools, forcing an answer
 
-async function generate() {
+// `steer`: { text, closed }, thinking the first reply starts with (see streamSteered).
+async function generate(steer) {
   const conv = cur;
   controller = new AbortController();
   const signal = controller.signal;
@@ -629,7 +642,8 @@ async function generate() {
   try {
     let lowContext = false;
     for (let round = 1; round <= MAX_ROUNDS; round++) {
-      const a = await streamReply(conv, signal, settings.tools && enabledTools().length > 0 && round < MAX_ROUNDS && !lowContext);
+      const tools = settings.tools && enabledTools().length > 0 && round < MAX_ROUNDS && !lowContext;
+      const a = await streamReply(conv, signal, tools, round === 1 ? steer : undefined);
       if (!a.toolCalls?.length || a.error || signal.aborted) break;
       await runToolCalls(conv, a, signal);
       if (signal.aborted) break;
@@ -645,15 +659,22 @@ async function generate() {
 }
 
 // Streams one model reply into a new assistant message.
-async function streamReply(conv, signal, withTools) {
+async function streamReply(conv, signal, withTools, steer) {
   const effort = effortToSend(settings.model);
-  const a = { role: 'assistant', text: '', reasoning: '', model: settings.model, effort: effort || undefined };
+  const a = { role: 'assistant', text: '', reasoning: '', model: settings.model, effort: effort || undefined, steered: !!steer || undefined };
   conv.messages.push(a);
   if (conv === cur) renderLog();
   const el = conv === cur ? [...$('#log .inner').querySelectorAll('.step')].at(-1) : null;
   const m0 = await readMetrics();
   const t0 = performance.now();
   let tFirst = 0, tAnswer = 0, chunks = 0, usage = null;
+  const mark = answer => {
+    const now = performance.now();
+    tFirst ||= now;
+    if (answer) tAnswer ||= now;
+    chunks++;
+    if (el) scheduleUpdate(el, a);
+  };
   try {
     const body = {
       model: settings.model,
@@ -667,31 +688,15 @@ async function streamReply(conv, signal, withTools) {
       const v = String(settings[k]).trim();
       if (v !== '') body[k] = Number(v);
     }
-    const res = await apiFetch('/chat/completions', { method: 'POST', body: JSON.stringify(body), signal });
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buf = '';
-    read: for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += value;
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i).trim();
-        buf = buf.slice(i + 1);
-        if (!line.startsWith('data:')) continue;
-        const data = line.slice(5).trim();
-        if (data === '[DONE]') break read;
-        const j = JSON.parse(data);
-        if (j.error) throw new Error(j.error.message || JSON.stringify(j.error));
+    if (steer) usage = await streamSteered(body, steer, a, signal, mark);
+    else {
+      const res = await apiFetch('/chat/completions', { method: 'POST', body: JSON.stringify(body), signal });
+      for await (const j of sse(res)) {
         if (j.usage) usage = j.usage;
         const d = j.choices?.[0]?.delta;
         if (!d) continue;
         const r = d.reasoning ?? d.reasoning_content;
         if (!r && !d.content && !d.tool_calls?.length) continue;
-        const now = performance.now();
-        tFirst ||= now;
-        if (d.content || d.tool_calls?.length) tAnswer ||= now;
-        chunks++;
         if (r) a.reasoning += r;
         if (d.content) a.text += d.content;
         for (const tc of d.tool_calls || []) {
@@ -700,7 +705,7 @@ async function streamReply(conv, signal, withTools) {
           if (tc.function?.name) c.name += tc.function.name;
           if (tc.function?.arguments) c.args += tc.function.arguments;
         }
-        if (el) scheduleUpdate(el, a);
+        mark(!!(d.content || d.tool_calls?.length));
       }
     }
   } catch (e) {
@@ -733,6 +738,94 @@ async function streamReply(conv, signal, withTools) {
     }
   }
   return a;
+}
+
+// Parsed `data:` events of a server-sent-events response, up to [DONE].
+async function* sse(res) {
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buf += value;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line.startsWith('data:')) continue;
+      const data = line.slice(5).trim();
+      if (data === '[DONE]') return;
+      const j = JSON.parse(data);
+      if (j.error) throw new Error(j.error.message || JSON.stringify(j.error));
+      yield j;
+    }
+  }
+}
+
+// Starts a reply with given thinking via vLLM's render/generate/derender endpoints (--enable-scale-out), without
+// knowing the model's format. The chat template renders an assistant turn holding the thinking, and the prompt is
+// cut from it. Open: the turn's closing is cut off (what two renders with different thinking end with in common),
+// so the model goes on thinking. Closed: the prompt is what two renders with different answers start with in
+// common, so the model answers. The reasoning parser reads only output tokens, so the turn's tokens after the
+// generation prompt are parsed as output, together with what is generated.
+async function streamSteered(body, { text, closed }, a, signal, mark) {
+  const post = async (path, b, root) => (await apiFetch(path, { method: 'POST', body: JSON.stringify(b), signal, root })).json();
+  const { stream, stream_options, ...chat } = body;
+  const turn = (reasoning, content = '') => post('/chat/completions/render', { ...chat, add_generation_prompt: false, messages: [...chat.messages, { role: 'assistant', reasoning, content }] });
+  let renders;
+  try { renders = await Promise.all([post('/chat/completions/render', chat), ...(closed ? [turn(text, 'alpha'), turn(text, 'zulu')] : [turn('alpha'), turn('zulu'), turn(text)])]); }
+  catch (e) { throw /^HTTP (403|404)/.test(e.message) ? new Error(e.message + '\n\nSteer needs vLLM started with `--enable-scale-out`.') : e; }
+  const [{ token_ids: base }, { token_ids: x }, { token_ids: y }] = renders, req = renders.at(-1);
+  let k = 0, prompt;
+  if (closed) {
+    while (k < x.length && k < y.length && x[k] === y[k]) k++;
+    prompt = x.slice(0, k);
+  } else {
+    while (k < x.length && k < y.length && x.at(-1 - k) === y.at(-1 - k)) k++;
+    if (k === x.length && k === y.length) throw new Error("This model's chat template leaves out the thinking of the last assistant message, so it can't be steered.");
+    prompt = req.token_ids.slice(0, req.token_ids.length - k);
+  }
+  if (prompt.length <= base.length || base.some((t, i) => prompt[i] !== t)) throw new Error("This model's chat template renders a past reply differently from a new one, so the thinking can't be steered.");
+  const given = prompt.slice(base.length);
+  const derender = (token_ids, finish_reason = null) => post('/chat/completions/derender', {
+    model: chat.model, prompt_token_ids: base, chat_request: chat,
+    generate_response: { choices: [{ index: 0, token_ids, finish_reason }] },
+  });
+  const givenParse = derender(given);
+  const show = d => {
+    const m = d.choices[0].message;
+    a.reasoning = m.reasoning ?? m.reasoning_content ?? '';
+    a.text = m.content ?? '';
+    a.toolCalls = m.tool_calls?.length ? m.tool_calls.map(c => ({ id: c.id, name: c.function.name, args: c.function.arguments })) : undefined;
+    mark(!!(a.text || a.toolCalls));
+  };
+  // While streaming, the output so far is re-parsed with one derender call at a time; tokens that arrive during a
+  // call are picked up by the next one.
+  const out = [...given];
+  let inFlight = null, stale = false, finish = null, usage = null;
+  const refresh = () => {
+    if (inFlight) { stale = true; return; }
+    stale = false;
+    inFlight = derender(out.slice()).then(show, () => {}).finally(() => { inFlight = null; if (stale) refresh(); });
+  };
+  const res = await apiFetch('/inference/v1/generate', { method: 'POST', root: true, signal, body: JSON.stringify({
+    ...req, token_ids: prompt, reasoning_ended: null, output_mode: 'tokens', stream: true, stream_options: { include_usage: true },
+  }) });
+  for await (const j of sse(res)) {
+    if (j.usage) usage = j.usage;
+    const c = j.choices?.[0];
+    if (!c) continue;
+    finish = c.finish_reason ?? finish;
+    if (c.token_ids?.length) { out.push(...c.token_ids); mark(false); refresh(); }
+  }
+  stale = false;
+  await inFlight;
+  const [final, pre] = await Promise.all([derender(out, finish), givenParse]);
+  show(final);
+  // Count only generated thinking: the derendered output starts with the given thinking.
+  const count = d => d.usage?.completion_tokens_details?.reasoning_tokens;
+  if (usage && count(final) != null) usage.completion_tokens_details = { reasoning_tokens: count(final) - (count(pre) ?? 0) };
+  return usage;
 }
 
 async function runToolCalls(conv, a, signal) {
@@ -1079,6 +1172,8 @@ function editUser(el, m, i) {
   cancel.className = 'btn'; cancel.textContent = 'Cancel'; cancel.onclick = renderLog;
   const ok = document.createElement('button');
   ok.className = 'btn primary'; ok.textContent = 'Send';
+  const next = cur.messages[i + 1];
+  const steer = steerBox(next?.role === 'assistant' ? splitThink(next).r : '');
   const sync = () => { renderThumbs(thumbs, att, sync); ok.disabled = !ta.value.trim() && !hasAtts(att); };
   box.addFiles = files => readFiles(files, att, sync);
   file.onchange = () => { box.addFiles(file.files); file.value = ''; };
@@ -1087,7 +1182,7 @@ function editUser(el, m, i) {
     m.text = ta.value.trim();
     Object.assign(m, att);
     cur.messages.length = i + 1;
-    generate();
+    generate(steer.get());
   };
   ta.oninput = sync;
   ta.onkeydown = e => {
@@ -1097,8 +1192,8 @@ function editUser(el, m, i) {
   ta.onpaste = e => {
     if (e.clipboardData.files.length) { e.preventDefault(); box.addFiles(e.clipboardData.files); }
   };
-  row.append(attach, file, grow, cancel, ok);
-  box.append(thumbs, ta, row);
+  row.append(attach, file, steer.btn, grow, cancel, ok);
+  box.append(thumbs, ta, steer.box, row);
   sync();
   el.replaceChildren(box);
   ta.focus();
@@ -1168,7 +1263,7 @@ const lastLine = r => r.trim().split('\n').filter(l => l.trim()).pop()?.trim().s
 // One stats line per turn: TTFT of the first step; tokens, speed and acceptance across all steps.
 function turnStats(msgs) {
   const last = msgs.at(-1), ss = msgs.map(m => m.stats).filter(Boolean);
-  const head = [last.effort && `effort ${last.effort}`, msgs.length > 1 && `${msgs.length} steps`];
+  const head = [last.effort && `effort ${last.effort}`, msgs.some(m => m.steered) && 'steered', msgs.length > 1 && `${msgs.length} steps`];
   if (!ss.length) return head.filter(Boolean).join(' · ');
   const A = ss.some(s => s.approx) ? '≈' : '';
   const tokens = ss.reduce((n, s) => n + s.tokens, 0);
@@ -1242,9 +1337,48 @@ async function send() {
   renderAtts();
   input.value = '';
   autosize();
-  generate();
+  const steer = composerSteer.get();
+  composerSteer.set(false);
+  generate(steer);
 }
 $('#send').onclick = send;
+
+// Steer: thinking the next reply starts with, left open (the model goes on thinking from the end of the text) or
+// closed with "End thinking here" (the model answers). A toggle button and the box it shows; opening the box fills
+// in `initial`. get() gives { text, closed } for generate(), or undefined when the box is hidden or empty.
+function steerBox(initial = '') {
+  const btn = document.createElement('button');
+  btn.className = 'toggle';
+  btn.innerHTML = `${icon('bulb')}<span>Steer</span>`;
+  btn.title = "Start the model's thinking with your own text";
+  const box = document.createElement('div');
+  box.className = 'steer';
+  box.innerHTML = `<div class="phead"><span>Start the model's thinking with</span><label><input type="checkbox"> End thinking here</label><span class="grow"></span></div><textarea rows="2"></textarea>`;
+  const ta = box.querySelector('textarea'), closed = box.querySelector('input');
+  const sync = () => {
+    ta.placeholder = closed.checked ? 'The model answers after this thinking' : 'The model continues thinking from the end of this text';
+    ta.style.height = 'auto';
+    ta.style.height = ta.scrollHeight + 'px'; // only while shown: a hidden textarea has no scrollHeight
+  };
+  const set = on => {
+    box.hidden = !on;
+    btn.setAttribute('aria-pressed', String(on));
+    ta.value = on ? initial : '';
+    closed.checked = false;
+    sync();
+    if (on) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollTop = ta.scrollHeight; }
+  };
+  box.querySelector('.phead').append(ibtn('x', 'Remove', () => set(false), false));
+  btn.onclick = () => set(box.hidden);
+  closed.onchange = sync;
+  ta.oninput = sync;
+  ta.onkeydown = e => { if (e.key === 'Escape') set(false); };
+  set(false);
+  return { btn, box, set, get: () => box.hidden || !ta.value ? undefined : { text: ta.value, closed: closed.checked } };
+}
+const composerSteer = steerBox();
+input.after(composerSteer.box);
+$('#toolsBtn').after(composerSteer.btn);
 
 // Images are read as data URLs. Anything else is accepted if it decodes as UTF-8 without NUL bytes, so text files
 // work whatever their extension or (often missing) MIME type.
