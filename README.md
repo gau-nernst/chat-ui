@@ -2,13 +2,13 @@
 
 Chat UI that runs entirely in your browser, for vLLM and other OpenAI-compatible servers. No backend, no install, nothing private stored.
 
-Everything is in `index.html` (marked, DOMPurify and highlight.js are loaded from cdnjs, pinned with SRI hashes; system fonts, no web fonts). No build step.
+Everything is in `index.html` (marked, DOMPurify, highlight.js and KaTeX are loaded from cdnjs, and marked-katex-extension from jsDelivr, all pinned with SRI hashes; system fonts plus KaTeX math fonts). No build step.
 
 ## Features
 
 - Streaming chat (`/chat/completions`, SSE); Stop button or Esc
 - Model list from `GET /models`
-- Markdown + code highlighting; remote images in model output are shown as links, never loaded
+- Markdown, code highlighting and LaTeX math (`$…$`, `$$…$$`); remote images in model output are shown as links, never loaded
 - Reasoning streams live in a short auto-scrolling box, then collapses to "Thought for Ns" plus its last line. Comes from vLLM's `reasoning`/`reasoning_content` deltas (`--reasoning-parser`) or inline `<think>` tags
 - Output tokens split into thinking and answer (`usage.completion_tokens_details.reasoning_tokens`)
 - TTFT and output tok/s per response (from the server's `usage` when available, otherwise ≈ chunk count)
