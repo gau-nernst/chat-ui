@@ -13,7 +13,7 @@ Everything is in `index.html` (marked, DOMPurify, highlight.js and KaTeX are loa
 - Output tokens split into thinking and answer (`usage.completion_tokens_details.reasoning_tokens`)
 - TTFT and output tok/s per response (from the server's `usage` when available, otherwise ≈ chunk count)
 - Prefix-cache hit rate and speculative-decoding acceptance per response, from vLLM's `/metrics` counters diffed around the request (only accurate when no other requests run concurrently); `usage.prompt_tokens_details.cached_tokens` is used for the cache rate when the server sends it (`--enable-prompt-tokens-details`)
-- Edit a user message (text, images and files: remove, add, paste or drop) / regenerate a response
+- Edit a user message (text, images and files: remove, add, paste or drop) / rerun a user message as is / regenerate a response (each drops the messages after it)
 - Steer (composer, or when editing a message, prefilled with the old thinking): start the reply's thinking with your own text, left open for the model to continue or closed with "End thinking here" so it answers. Needs vLLM with `--enable-scale-out` (render, generate and derender endpoints); works without knowing the model's thinking format, with any chat template that keeps the last assistant message's reasoning
 - Image input for vision models: file picker, paste or drag & drop; click any image to view it full size
 - Text file attachments (any file that decodes as UTF-8, up to 512 KB): sent before the message text as `<file name="…">…</file>`; click one to view it

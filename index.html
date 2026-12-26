@@ -1147,7 +1147,11 @@ function userEl(m, i) {
   body.textContent = m.text;
   const actions = document.createElement('div');
   actions.className = 'actions';
-  actions.append(copyBtn(() => m.text), ibtn('edit', 'Edit and resend', () => editUser(el, m, i)));
+  actions.append(
+    copyBtn(() => m.text),
+    ibtn('edit', 'Edit and resend', () => editUser(el, m, i)),
+    ibtn('refresh', 'Rerun from here', () => { if (controller) return; cur.messages.length = i + 1; generate(); }),
+  );
   el.append(body, actions);
   return el;
 }
